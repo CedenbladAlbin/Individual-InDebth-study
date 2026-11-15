@@ -1,16 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, getToken } from '$lib/api';
+  import { api } from '$lib/api';
 
   let games: any[] = [];
   let loading = true;
   let error = '';
 
-  onMount(async () => {
-    if (!getToken()) {
-      window.location.href = '/login';
-      return;
-    }
+  onMount(async () => {
     try {
       const res = await api('/api/games');
       if (res.ok) games = await res.json();

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
-  import { api, getToken } from '$lib/api';
+  import { api } from '$lib/api';
   import Modal from '$lib/Modal.svelte';
   import GameContentForm, { FIELDS } from '$lib/GameContentForm.svelte';
   import SidebarSessions from '$lib/SidebarSessions.svelte';
@@ -10,6 +10,7 @@
   import EntityBrowser from '$lib/EntityBrowser.svelte';
   import EntityPicker, { type Candidate } from '$lib/EntityPicker.svelte';
   import SessionDetailsBox from './SessionDetailsBox.svelte';
+  import GameSettings from './GameSettings.svelte';
   import ShareWithAI from '$lib/ai/ShareWithAI.svelte';
   import ImportFromAI from '$lib/ai/ImportFromAI.svelte';
   import type { Scope as AiScope } from '$lib/ai/contextPack';
@@ -54,6 +55,7 @@
   /** Scope for the "Share with an AI" dialog; null when closed */
   let aiShare: AiScope | null = null;
   let importOpen = false;
+  let settingsOpen = false;
 
   /** After an import: reload and show the tab where most new entries landed */
   async function afterImport(created: Record<ContentType, number>) {
@@ -90,10 +92,6 @@
   $: appearances = selectedEntity && sessions ? sessionsWith(selectedEntity.type, selectedEntity.entity._id) : [];
 
   onMount(async () => {
-    if (!getToken()) {
-      window.location.href = '/login';
-      return;
-    }
     try {
       const res = await api(`/api/games/${id}`);
       if (res.ok) {
@@ -416,6 +414,7 @@
         <button class="btn btn-outline" on:click={() => (aiShare = { kind: 'all' })} title="Prepare a brief of this campaign for ChatGPT, Claude or another AI chat">
           ✦ Share with AI
         </button>
+        <button class="btn btn-ghost btn-icon" on:click={() => (settingsOpen = true)} title="Campaign settings" aria-label="Campaign settings">⚙</button>
       </div>
     </header>
 
@@ -596,6 +595,10 @@
 
 {#if aiShare}
   <ShareWithAI gameId={id} initialScope={aiShare} onClose={() => (aiShare = null)} onImport={() => { aiShare = null; importOpen = true; }} />
+{/if}
+
+{#if settingsOpen && game}
+  <GameSettings {game} onClose={() => (settingsOpen = false)} onSaved={(g) => { game = { ...game, name: g.name, description: g.description }; settingsOpen = false; }} />
 {/if}
 
 {#if importOpen}

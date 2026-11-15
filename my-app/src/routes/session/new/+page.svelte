@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, getToken } from '$lib/api';
+  import { api } from '$lib/api';
   import { sortByDate, todayInput } from '$lib/sessions';
 
   type Key = 'scenes' | 'npcs' | 'players' | 'items';
@@ -46,11 +46,7 @@
     ['nextPlans', 'Next session plans', true], ['custom', 'Other notes', true]
   ];
 
-  onMount(async () => {
-    if (!getToken()) {
-      window.location.href = '/login';
-      return;
-    }
+  onMount(async () => {
     gameId = new URLSearchParams(window.location.search).get('gameId') || '';
     if (!gameId) return;
     const load = async (type: string) => {

@@ -153,6 +153,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .stack-lg { display: flex; flex-direction: column; gap: var(--sp-5); }
 .row { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .row-end { display: flex; justify-content: flex-end; gap: var(--sp-3); flex-wrap: wrap; }
+.spacer { flex: 1; }
 .muted { color: var(--text-muted); }
 .faint { color: var(--text-faint); }
 .lead { font-size: var(--fs-md); color: var(--text-muted); }

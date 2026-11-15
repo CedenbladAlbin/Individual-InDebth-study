@@ -1,24 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
-  import { getToken, clearToken } from '$lib/api';
+  import { signOut } from '$lib/api';
   import favicon from '$lib/assets/favicon.svg';
 
-  let signedIn = false;
   let menuOpen = false;
+  afterNavigate(() => { menuOpen = false; });
 
-  onMount(() => { signedIn = !!getToken(); });
-  afterNavigate(() => {
-    signedIn = !!getToken();
-    menuOpen = false;
-  });
-
-  function signOut() {
-    clearToken();
-    window.location.href = '/';
-  }
-
+  // Comes from the session cookie via +layout.server.js
+  $: user = $page.data.user;
+  $: signedIn = !!user;
   $: path = $page.url.pathname;
   $: inGames = path.startsWith('/my-games') || path.startsWith('/game/') || path.startsWith('/session/');
 </script>
@@ -50,6 +41,7 @@
       {#if signedIn}
         <a href="/my-games" class="nav-link" aria-current={inGames ? 'page' : undefined}>My games</a>
         <a href="/games" class="btn btn-primary btn-sm" aria-current={path === '/games' ? 'page' : undefined}>+ New game</a>
+        <a href="/account" class="nav-link" aria-current={path === '/account' ? 'page' : undefined} title="Account settings">{user?.name || 'Account'}</a>
         <button class="btn btn-ghost btn-sm" on:click={signOut}>Sign out</button>
       {:else}
         <a href="/login" class="nav-link" aria-current={path === '/login' ? 'page' : undefined}>Sign in</a>

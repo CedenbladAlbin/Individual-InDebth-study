@@ -1,14 +1,12 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { getToken } from '$lib/api';
+  import { page } from '$app/stores';
 
-  let signedIn = false;
-  onMount(() => { signedIn = !!getToken(); });
+  $: signedIn = !!$page.data.user;
 
   const features = [
     { type: 'scene', title: 'Scenes & maps', text: 'Upload a battle map, drop markers and split the table into teams while you play.' },
     { type: 'npc', title: 'NPCs, players & loot', text: 'Keep every character and item in one place, with notes you can find mid-session.' },
-    { type: 'player', title: 'Drag to connect', text: 'Drop an item on a player or an NPC on a scene. Ownership and locations stay in sync.' },
+    { type: 'player', title: 'Groups & links', text: 'Sort NPCs into towns, clans or factions and link who owns what and who is where.' },
     { type: 'item', title: 'Session log', text: 'Plan upcoming sessions, record what happened and pick up exactly where you left off.' }
   ];
 </script>

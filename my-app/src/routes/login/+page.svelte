@@ -7,12 +7,17 @@
   let error = '';
   let info = '';
   let loading = false;
+  let next = '/my-games';
 
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.has('expired')) info = 'Your session has expired. Please sign in again.';
     if (params.has('registered')) info = 'Account created. Sign in to continue.';
+    if (params.has('reset')) info = 'Your password has been changed. Sign in with the new one.';
     if (params.get('email')) email = params.get('email') ?? '';
+    // Only same-site paths, so a link can't send people to another website after signing in
+    const n = params.get('next');
+    if (n && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\')) next = n;
   });
 
   async function login() {
@@ -25,12 +30,12 @@
         body: JSON.stringify({ email, password })
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.token) {
-        localStorage.setItem('token', data.token);
-        await goto('/my-games');
+      if (res.ok) {
+        // The server set the session cookie; reload layout data so the menu shows the user
+        await goto(next, { invalidateAll: true });
         return;
       }
-      error = data.error || 'Sign in failed.';
+      error = data.error || data.message || 'Sign in failed.';
     } catch {
       error = 'Could not reach the server. Try again.';
     }
@@ -66,6 +71,7 @@
       </button>
     </form>
 
+    <p class="auth-switch muted"><a href="/forgot-password">Forgot your password?</a></p>
     <p class="auth-switch muted">No account yet? <a href="/signup">Create one</a></p>
   </div>
 </main>

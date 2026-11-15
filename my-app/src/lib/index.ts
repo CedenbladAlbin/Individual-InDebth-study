@@ -1,1 +1,1 @@
-export { api, getToken, clearToken } from './api';
+export { api, signOut } from './api';

@@ -17,7 +17,8 @@
         body: JSON.stringify({ email, password, name })
       });
       if (res.ok) {
-        await goto(`/login?registered=1&email=${encodeURIComponent(email)}`);
+        // The server signed the new user in; go straight to their games
+        await goto('/my-games', { invalidateAll: true });
         return;
       }
       const data = await res.json().catch(() => ({}));
@@ -59,6 +60,7 @@
       <button type="submit" class="btn btn-primary btn-lg btn-block" disabled={loading}>
         {loading ? 'Creating account…' : 'Create account'}
       </button>
+      <p class="hint terms">By creating an account you agree to how we handle your data, described in the <a href="/privacy">privacy policy</a>.</p>
     </form>
 
     <p class="auth-switch muted">Already have an account? <a href="/login">Sign in</a></p>

@@ -7,9 +7,14 @@
 		"dev": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
+		"start": "node --env-file-if-exists=.env build",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
+		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+		"test": "node --test \"tests/unit/*.test.ts\"",
+		"test:api": "node --env-file-if-exists=.env tests/e2e/api.e2e.mjs",
+		"backup": "node --env-file-if-exists=.env scripts/backup.mjs",
+		"cleanup:test-accounts": "node --env-file-if-exists=.env scripts/remove-test-accounts.mjs"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-node": "^5.3.1",
@@ -26,5 +31,8 @@
 		"bcryptjs": "^3.0.2",
 		"jsonwebtoken": "^9.0.2",
 		"mongodb": "^6.19.0"
+	},
+	"engines": {
+		"node": ">=22.18"
 	}
 }
