@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api } from '$lib/api';
+  import DateField from '$lib/DateField.svelte';
   import { sortByDate, todayInput } from '$lib/sessions';
 
   type Key = 'scenes' | 'npcs' | 'players' | 'items';
@@ -200,10 +201,7 @@
             </label>
           </fieldset>
 
-          <label class="field">
-            <span class="field-label">Date</span>
-            <input class="input" type="date" bind:value={date} />
-          </label>
+          <DateField label="Date" bind:value={date} />
 
           <label class="field">
             <span class="field-label">XP awarded</span>

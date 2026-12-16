@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy, createEventDispatcher, tick } from 'svelte';
+  import { lockScroll } from '$lib/scrollLock';
   import { api } from '$lib/api';
   import BattleMap from '$lib/map/BattleMap.svelte';
   import TokenPalette, { type TokenTemplate } from '$lib/map/TokenPalette.svelte';
@@ -151,8 +152,7 @@
   }
 
   onMount(() => {
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     if (window.innerWidth < 987) panelOpen = false;
 
     (async () => {
@@ -174,12 +174,15 @@
     };
     window.addEventListener('beforeunload', beforeUnload);
     return () => {
-      document.body.style.overflow = overflow;
+      unlock();
       window.removeEventListener('beforeunload', beforeUnload);
     };
   });
+  // Fixed for the life of this view: the parent may already show another scene when the last save runs
+  const ownMapUrl = mapUrl();
   onDestroy(() => {
     clearTimeout(saveTimer);
+    if (hasUnsaved()) api(ownMapUrl, { method: 'PUT', body: JSON.stringify({ state }) }).catch(() => {});
     if (imageUrl) URL.revokeObjectURL(imageUrl);
   });
 
@@ -295,6 +298,8 @@
 
   /* ---------- Keyboard ---------- */
   function onKeydown(e: KeyboardEvent) {
+    // A dialog on top of the map (quick search, details) handles its own keys
+    if (document.querySelector('.modal-backdrop')) return;
     const el = e.target as HTMLElement;
     const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
     const mod = e.ctrlKey || e.metaKey;

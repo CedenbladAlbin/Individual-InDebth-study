@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { api } from '$lib/api';
@@ -9,6 +9,10 @@
   import SceneFullscreenView from '$lib/SceneFullscreenView.svelte';
   import EntityBrowser from '$lib/EntityBrowser.svelte';
   import EntityPicker, { type Candidate } from '$lib/EntityPicker.svelte';
+  import NextSessionBar from '$lib/NextSessionBar.svelte';
+  import PlayerVisibility from '$lib/PlayerVisibility.svelte';
+  import QuickSearch from '$lib/QuickSearch.svelte';
+  import type { HitType } from '$lib/quickSearch';
   import SessionDetailsBox from './SessionDetailsBox.svelte';
   import GameSettings from './GameSettings.svelte';
   import ShareWithAI from '$lib/ai/ShareWithAI.svelte';
@@ -43,6 +47,8 @@
   let playerMap: Record<string, any> = {};
   let itemMap: Record<string, any> = {};
 
+  let nextSession: string | null = null;
+
   let activeTab: ContentType = 'scene';
   let groupFilter = '';
   let creatingType: ContentType | null = null;
@@ -50,12 +56,80 @@
   let selectedEntity: { type: ContentType; entity: any } | null = null;
   let fullscreenScene: any = null;
 
+  /* ---------- Moving between linked entries ---------- */
+  type Ref = { type: ContentType; id: string };
+  /** Entries visited before the open one, for the back button */
+  let trail: Ref[] = [];
+  $: if (!selectedEntity) trail = [];
+  $: maps = { npc: npcMap, player: playerMap, item: itemMap, scene: sceneMap } as Record<ContentType, Record<string, any>>;
+  // Entries deleted along the way are skipped
+  $: previous = trail.findLast((r) => maps[r.type][r.id]);
+
+  async function show(type: ContentType, entity: any) {
+    selectedEntity = { type, entity };
+    // The dialog is reused: start from the top and keep keyboard focus inside it
+    await tick();
+    const dialog = [...document.querySelectorAll<HTMLElement>('.modal')].at(-1);
+    dialog?.querySelector('.modal-body')?.scrollTo(0, 0);
+    dialog?.focus();
+  }
+  function openEntity(type: ContentType, entityId: string) {
+    const entity = maps[type][entityId];
+    if (!entity || selectedEntity?.entity._id === entityId) return;
+    if (selectedEntity) trail = [...trail, { type: selectedEntity.type, id: selectedEntity.entity._id }];
+    show(type, entity);
+  }
+  function goBack() {
+    if (!previous) return;
+    const to = previous;
+    trail = trail.slice(0, trail.lastIndexOf(to));
+    show(to.type, maps[to.type][to.id]);
+  }
+  function openSession(s: any) {
+    selectedEntity = null;
+    selectedSession = enrichSessionEntities(s);
+  }
+
+  /* ---------- Quick search (Ctrl+K) ---------- */
+  let searchOpen = false;
+  let searchNotes: any[] = [];
+  let shortcut = 'Ctrl K';
+  onMount(() => { if (/Mac|iPhone|iPad/.test(navigator.platform)) shortcut = '⌘ K'; });
+
+  async function openSearch() {
+    searchOpen = true;
+    const res = await api(`/api/game-content/notes?gameId=${id}`).catch(() => null);
+    if (res?.ok) searchNotes = await res.json();
+  }
+  async function openHit(type: HitType, hitId: string) {
+    searchOpen = false;
+    // Let the search dialog hand back focus before the next one takes it
+    await tick();
+    if (type === 'session') {
+      const s = sessions.find((x) => x._id === hitId);
+      if (s) openSession(s);
+    } else openEntity(type, hitId);
+  }
+  function onShortcut(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || !game) return;
+    e.preventDefault();
+    if (searchOpen) searchOpen = false;
+    // Don't cover a form that is being filled in
+    else if (!(creatingType || editing || picker || notesModal || aiShare || importOpen || settingsOpen)) openSearch();
+  }
+
   let sessions: any[] = [];
   let selectedSession: any = null;
   /** Scope for the "Share with an AI" dialog; null when closed */
   let aiShare: AiScope | null = null;
   let importOpen = false;
   let settingsOpen = false;
+  /** Unread messages in the player chat */
+  let unread = 0;
+  onMount(async () => {
+    const res = await api('/api/playing').catch(() => null);
+    if (res?.ok) unread = (await res.json()).unread[id] ?? 0;
+  });
 
   /** After an import: reload and show the tab where most new entries landed */
   async function afterImport(created: Record<ContentType, number>) {
@@ -96,7 +170,13 @@
       const res = await api(`/api/games/${id}`);
       if (res.ok) {
         game = await res.json();
+        const at = game.nextSession?.at ?? null;
+        // A session counts as going on for six hours, like on the server
+        nextSession = at && new Date(at).getTime() > Date.now() - 6 * 3600_000 ? at : null;
         await Promise.all([fetchAllContent(), fetchSessions()]);
+        // A link from the chat: ?open=npc:<id>
+        const [openType, openId] = ($page.url.searchParams.get('open') ?? '').split(':');
+        if (openId && Object.hasOwn(ONE, openType)) tick().then(() => openEntity(openType as ContentType, openId));
       } else {
         error = res.status === 404 ? 'This game does not exist or belongs to someone else.' : 'Failed to load game.';
       }
@@ -119,8 +199,7 @@
     // Keep open views in sync with the fresh data
     if (fullscreenScene) fullscreenScene = sceneMap[fullscreenScene._id] ?? null;
     if (selectedEntity) {
-      const maps: Record<string, Record<string, any>> = { npc: npcMap, player: playerMap, item: itemMap, scene: sceneMap };
-      const fresh = maps[selectedEntity.type][selectedEntity.entity._id];
+      const fresh = { npc: npcMap, player: playerMap, item: itemMap, scene: sceneMap }[selectedEntity.type][selectedEntity.entity._id];
       selectedEntity = fresh ? { type: selectedEntity.type, entity: fresh } : null;
     }
   }
@@ -276,6 +355,11 @@
       };
     }
   }
+  async function bulkShare(ids: string[], shared: boolean) {
+    const res = await api(`/api/games/${id}/refs`, { method: 'PATCH', body: JSON.stringify({ type: activeTab, ids, shared }) });
+    if (!res.ok) alert('Failed to update what the players see.');
+    await fetchAllContent();
+  }
   async function bulkDelete(ids: string[]) {
     let failed = 0;
     for (const entityId of ids) {
@@ -347,17 +431,17 @@
   }
 
   /* ---------- Detail view ---------- */
-  type LinkEntry = { name: string; type: string; remove: () => void };
+  type LinkEntry = { id: string; name: string; type: ContentType; remove: () => void };
   type LinkSection = { label: string; type: string; entries: LinkEntry[]; action?: { label: string; run: () => void } };
 
   /** Linked things shown in the detail view, each with a remove button and an "add" action */
   function linksFor(sel: { type: ContentType; entity: any }): LinkSection[] {
     const e = sel.entity;
-    const item = (i: string, kind: string): LinkEntry => ({ name: itemMap[i]?.name ?? 'Unknown', type: 'item', remove: () => disconnect(kind, { _id: i }) });
+    const item = (i: string, kind: string): LinkEntry => ({ id: i, name: itemMap[i]?.name ?? 'Unknown', type: 'item', remove: () => disconnect(kind, { _id: i }) });
     if (sel.type === 'npc') return [
       {
         label: 'Location', type: 'scene',
-        entries: e.sceneId ? [{ name: sceneMap[e.sceneId]?.name ?? 'Unknown', type: 'scene', remove: () => disconnect('npc-scene', e) }] : [],
+        entries: e.sceneId ? [{ id: e.sceneId, name: sceneMap[e.sceneId]?.name ?? 'Unknown', type: 'scene', remove: () => disconnect('npc-scene', e) }] : [],
         action: { label: e.sceneId ? 'Move…' : 'Place in scene…', run: () => openLinker('npc', e) }
       },
       { label: 'Carries', type: 'item', entries: (e.itemIds ?? []).map((i: string) => item(i, 'item-npc')), action: { label: '+ Give items…', run: () => openLinker('npc', e, 'items') } }
@@ -368,27 +452,29 @@
     if (sel.type === 'scene') return [
       {
         label: 'NPCs here', type: 'npc',
-        entries: npcs.filter((n) => n.sceneId === e._id).map((n) => ({ name: n.name, type: 'npc', remove: () => disconnect('npc-scene', n) })),
+        entries: npcs.filter((n) => n.sceneId === e._id).map((n) => ({ id: n._id, name: n.name, type: 'npc' as const, remove: () => disconnect('npc-scene', n) })),
         action: { label: '+ Add NPCs…', run: () => openLinker('scene', e) }
       },
       {
         label: 'Items here', type: 'item',
-        entries: items.filter((i) => i.sceneId === e._id).map((i) => ({ name: i.name, type: 'item', remove: () => disconnect('item-scene', i) })),
+        entries: items.filter((i) => i.sceneId === e._id).map((i) => ({ id: i._id, name: i.name, type: 'item' as const, remove: () => disconnect('item-scene', i) })),
         action: { label: '+ Add items…', run: () => openLinker('scene', e, 'items') }
       }
     ];
     const holder =
-      e.ownerPlayerId ? { name: playerMap[e.ownerPlayerId]?.name, type: 'player', kind: 'item-player', label: 'Owned by' }
-      : e.ownerNpcId ? { name: npcMap[e.ownerNpcId]?.name, type: 'npc', kind: 'item-npc', label: 'Owned by' }
-      : e.sceneId ? { name: sceneMap[e.sceneId]?.name, type: 'scene', kind: 'item-scene', label: 'Location' }
+      e.ownerPlayerId ? { id: e.ownerPlayerId, name: playerMap[e.ownerPlayerId]?.name, type: 'player' as const, kind: 'item-player', label: 'Owned by' }
+      : e.ownerNpcId ? { id: e.ownerNpcId, name: npcMap[e.ownerNpcId]?.name, type: 'npc' as const, kind: 'item-npc', label: 'Owned by' }
+      : e.sceneId ? { id: e.sceneId, name: sceneMap[e.sceneId]?.name, type: 'scene' as const, kind: 'item-scene', label: 'Location' }
       : null;
     return [{
       label: holder?.label ?? 'Owner or location', type: holder?.type ?? 'player',
-      entries: holder ? [{ name: holder.name ?? 'Unknown', type: holder.type, remove: () => disconnect(holder.kind, e) }] : [],
+      entries: holder ? [{ id: holder.id, name: holder.name ?? 'Unknown', type: holder.type, remove: () => disconnect(holder.kind, e) }] : [],
       action: { label: holder ? 'Change…' : 'Give / place…', run: () => openLinker('item', e) }
     }];
   }
 </script>
+
+<svelte:window on:keydown={onShortcut} />
 
 <svelte:head>
   <title>{game ? `${game.name} · ` : ''}DnD Session Manager</title>
@@ -408,6 +494,12 @@
         {#if game.description}<p class="muted lead">{game.description}</p>{/if}
       </div>
       <div class="row">
+        <button class="btn btn-outline" on:click={openSearch} title="Find anything in this campaign and see who has what">
+          Search <kbd>{shortcut}</kbd>
+        </button>
+        <a class="btn btn-outline" href={`/game/${id}/chat`} title="Chat with your players and invite them">
+          💬 Player chat{#if unread}<span class="badge badge-primary" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>{/if}
+        </a>
         <button class="btn btn-ghost" on:click={() => (importOpen = true)} title="Add NPCs, items, scenes or players from an AI chat's answer">
           ⤓ Import from AI
         </button>
@@ -417,6 +509,8 @@
         <button class="btn btn-ghost btn-icon" on:click={() => (settingsOpen = true)} title="Campaign settings" aria-label="Campaign settings">⚙</button>
       </div>
     </header>
+
+    <NextSessionBar gameId={id} isDm bind:at={nextSession} onFindDate={() => goto(`/game/${id}/chat?poll`)} />
 
     <div class="game-grid">
       <aside class="game-sidebar">
@@ -460,6 +554,7 @@
               {allGroups}
               bind:groupFilter
               onOpen={(e) => (selectedEntity = { type: activeTab, entity: e })}
+              onOpenLinked={openEntity}
               onOpenMap={(e) => (fullscreenScene = e)}
               onNotes={(e) => openNotes(activeTab, e)}
               onDelete={(e) => deleteContent(activeTab, e)}
@@ -469,6 +564,7 @@
               onSetGroup={setGroup}
               onBulkLink={bulkLink}
               onBulkDelete={bulkDelete}
+              onBulkShare={bulkShare}
             />
           {/key}
         </div>
@@ -478,6 +574,7 @@
 </main>
 
 {#if fullscreenScene}
+  {#key fullscreenScene._id}
   <SceneFullscreenView
     scene={fullscreenScene}
     npcs={npcs.filter((n) => n.sceneId === fullscreenScene._id)}
@@ -487,6 +584,7 @@
     on:close={() => (fullscreenScene = null)}
     on:changed={fetchAllContent}
   />
+  {/key}
 {/if}
 
 {#if selectedSession}
@@ -496,6 +594,7 @@
       onClose={() => { selectedSession = null; }}
       onChanged={fetchSessions}
       onOpenScene={(s) => (fullscreenScene = sceneMap[s._id] ?? s)}
+      onOpenEntity={openEntity}
       onShare={(sessionId) => (aiShare = { kind: 'session', sessionId })}
     />
   {/key}
@@ -536,6 +635,9 @@
       {#if e.group}<span class="badge group-badge">{e.group}</span>{/if}
     </span>
     <div class="stack-lg">
+      {#if previous}
+        <button class="btn btn-ghost btn-sm back" on:click={goBack}>← {maps[previous.type][previous.id].name}</button>
+      {/if}
       {#if e.description}<p class="detail-desc">{e.description}</p>{/if}
       <dl class="detail-facts">
         {#each FIELDS[sel.type] as [key, label]}
@@ -551,7 +653,12 @@
           <div class="row">
             {#each link.entries as entry}
               <span class="chip" data-type={entry.type}>
-                <span class="dot"></span><span class="chip-label">{entry.name}</span>
+                <span class="dot"></span>
+                {#if maps[entry.type][entry.id]}
+                  <button class="chip-label chip-link" title={`Open ${entry.name}`} on:click={() => openEntity(entry.type, entry.id)}>{entry.name}</button>
+                {:else}
+                  <span class="chip-label">{entry.name}</span>
+                {/if}
                 <button class="chip-remove" aria-label={`Remove ${entry.name}`} title="Remove link" on:click={entry.remove}>×</button>
               </span>
             {:else}
@@ -560,6 +667,7 @@
           </div>
         </section>
       {/each}
+      {#key e._id}<PlayerVisibility gameId={id} type={sel.type} entity={e} onSaved={fetchAllContent} />{/key}
       <section class="stack">
         <h3 class="eyebrow">Appears in {appearances.length} {appearances.length === 1 ? 'session' : 'sessions'}</h3>
         {#if appearances.length === 0}
@@ -568,7 +676,7 @@
           <ul class="appearances">
             {#each showAllAppearances ? appearances : appearances.slice(0, 5) as s (s._id)}
               <li>
-                <button class="appearance" on:click={() => { selectedEntity = null; selectedSession = enrichSessionEntities(s); }}>
+                <button class="appearance" on:click={() => openSession(s)}>
                   <span class="title">{s.title}</span>
                   <span class="faint small">{formatSessionDate(s)}</span>
                 </button>
@@ -587,10 +695,14 @@
       <button class="btn btn-ghost" on:click={() => openNotes(sel.type, e)}>Notes</button>
       <button class="btn btn-outline" on:click={() => (editing = { type: sel.type, entity: e })}>Edit</button>
       {#if sel.type === 'scene'}
-        <button class="btn btn-primary" on:click={() => { fullscreenScene = e; selectedEntity = null; }}>Open map</button>
+        <button class="btn btn-primary" on:click={() => { fullscreenScene = e; selectedEntity = null; selectedSession = null; }}>Open map</button>
       {/if}
     </svelte:fragment>
   </Modal>
+{/if}
+
+{#if searchOpen}
+  <QuickSearch data={{ items, npcs, players, scenes, sessions, notes: searchNotes }} onOpen={openHit} onClose={() => (searchOpen = false)} />
 {/if}
 
 {#if aiShare}
@@ -598,7 +710,7 @@
 {/if}
 
 {#if settingsOpen && game}
-  <GameSettings {game} onClose={() => (settingsOpen = false)} onSaved={(g) => { game = { ...game, name: g.name, description: g.description }; settingsOpen = false; }} />
+  <GameSettings {game} onClose={() => (settingsOpen = false)} onSaved={(g) => { game = { ...game, name: g.name, description: g.description }; settingsOpen = false; }} onCover={(cover) => (game = { ...game, cover })} />
 {/if}
 
 {#if importOpen}
@@ -705,6 +817,7 @@
 
   .type-eyebrow { display: inline-flex; align-items: center; gap: var(--sp-2); }
   .group-badge { margin-left: var(--sp-2); text-transform: none; letter-spacing: 0; }
+  .back { align-self: flex-start; max-width: 100%; }
   .detail-desc { white-space: pre-wrap; }
   .detail-facts {
     display: grid;

@@ -1,16 +1,60 @@
-Det här behöver du se över eller bestämma
-Hosting och domän, till exempel Fly.io, Railway, Render eller en VPS. Sätt ORIGIN=https://din-domän och se till att sidan bara körs över HTTPS.
-En separat produktionsdatabas med egen användare och ett nytt JWT_SECRET. Återanvänd inte värdena från utveckling.
-Ta bort Test-kontot i produktion med npm run cleanup:test-accounts -- --yes.
-E-posttjänst för återställningsmejl: skapa ett konto hos t.ex. Resend och sätt RESEND_API_KEY och MAIL_FROM. Avsändardomänen måste verifieras. Utan detta skrivs länken bara ut i serverloggen.
-Integritetspolicyn: fyll i alla [hakparenteser] i privacy/+page.svelte (vem som ansvarar, kontaktadress, värdtjänst och region) och låt någon granska texten.
-Backuper: slå på Atlas egna backuper (kräver en betald nivå) och bestäm hur länge backuper sparas. Policyn säger nu "[30] dagar".
-Felövervakning: vill du ha Sentry eller liknande? Felen loggas med en felkod, men ingen får larm.
-Flera serverinstanser: begränsningen av inloggningsförsök sparas i minnet. Kör du mer än en instans måste den flyttas till Redis eller MongoDB.
-Uppgradering till SvelteKit 3: det finns kvarvarande varningar i utvecklingsverktygen som bara försvinner med den uppgraderingen, och den kan bryta saker.
-Saker som inte är byggda än:
-E-postverifiering vid registrering.
-Utloggning på andra enheter när man byter lösenord. Gamla inloggningar gäller i upp till 14 dagar.
-E-postadresser jämförs med skillnad på stora och små bokstäver, så Test@… och test@… blir två olika konton.
-Kartbilderna ligger i databasen; vid många användare bör de flyttas till fillagring som S3 eller R2.
-Commit och push: säg till så committar jag (utan Claude-rad). CI börjar köra först när det ligger på GitHub.
+# Att göra
+
+Senast uppdaterad: 2026-12-15
+
+## Före lansering
+
+### Beslut och konton
+
+- [ ] **Välj hosting och domän**
+  - Till exempel Fly.io, Railway, Render eller en VPS.
+  - Sätt `ORIGIN=https://din-domän` och kör sidan bara över HTTPS.
+  - Stegen finns i [my-app/README.md](my-app/README.md) under "Deploy".
+- [ ] **Skapa en separat produktionsdatabas**
+  - Egen databasanvändare och ett nytt `JWT_SECRET`. Återanvänd inte värdena från utveckling.
+- [ ] **Skaffa en e-posttjänst**
+  - Behövs för återställningsmejl. Koden är byggd för Resend.
+  - Sätt `RESEND_API_KEY` och `MAIL_FROM`, och verifiera avsändardomänen.
+  - Utan detta skrivs återställningslänken bara ut i serverloggen.
+- [ ] **Ordna backuper**
+  - Slå på Atlas egna backuper (kräver en betald nivå) och bestäm hur länge de sparas.
+  - `npm run backup` finns som enkel reserv.
+- [ ] **Fyll i integritetspolicyn**
+  - Ersätt alla `[hakparenteser]` i [privacy/+page.svelte](my-app/src/routes/privacy/+page.svelte).
+  - Policyn säger att backuper raderas inom "[30] dagar". Det måste stämma med punkten ovan.
+  - Låt någon granska texten.
+- [ ] **Ta bort Test-kontot i produktion**
+  - Behövs bara om produktionen startar från en kopia av utvecklingsdatabasen.
+  - `npm run cleanup:test-accounts` visar vad som tas bort. Lägg till `-- --yes` för att radera.
+
+### Kod
+
+- [ ] **Gör e-postadresser okänsliga för stora och små bokstäver**
+  - Nu blir `Test@…` och `test@…` två olika konton.
+  - Enklast att göra innan det finns riktiga användare.
+- [ ] **Logga ut andra enheter vid lösenordsbyte**
+  - Nu fortsätter gamla inloggningar att gälla i upp till 14 dagar.
+- [ ] **Verifiera e-postadressen vid registrering**
+  - Kräver att e-posttjänsten är på plats.
+
+### Kontroll
+
+- [ ] **Kontrollera att CI är grönt**
+  - Se fliken Actions på GitHub.
+- [ ] **Testa Docker-imagen**
+  - Bara om du väljer Docker. Den har aldrig byggts.
+
+## Kan vänta
+
+- [ ] **Felövervakning**, till exempel Sentry
+  - Fel loggas med en felkod, men ingen får larm.
+- [ ] **Uppgradera till SvelteKit 3**
+  - Tar bort kvarvarande varningar i utvecklingsverktygen, men kan bryta saker.
+- [ ] **Flytta begränsningen av inloggningsförsök till Redis eller MongoDB**
+  - Den sparas i minnet. Behövs först när du kör mer än en serverinstans.
+- [ ] **Flytta kartbilder och chattbilder till fillagring**, till exempel S3 eller R2
+  - De ligger i databasen nu. Chattens GIF:ar kan vara upp till 5 MB styck, så håll koll på databasens storlek. Blir aktuellt vid många användare.
+
+## Klart
+
+- [x] **Commit och push till GitHub** (2026-11-15)

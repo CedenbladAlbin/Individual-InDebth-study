@@ -21,7 +21,7 @@ async function loadUser(userId) {
 export async function GET({ locals }) {
   const { db, user } = await loadUser(requireUser(locals));
   const games = await db.collection('games').countDocuments({ ownerId: String(user._id) });
-  return json({ id: String(user._id), email: user.email, name: user.name, createdAt: user.createdAt ?? null, games });
+  return json({ id: String(user._id), email: user.email, name: user.name, avatar: user.avatar ?? null, createdAt: user.createdAt ?? null, games });
 }
 
 /**
@@ -57,9 +57,24 @@ export async function DELETE({ locals, request, cookies }) {
   await Promise.all([
     db.collection('sessions').deleteMany({ userId }),
     db.collection('notes').deleteMany({ userId }),
+    // What they left in other people's campaigns
+    db.collection('gameMembers').deleteMany({ userId }),
+    db.collection('chatReads').deleteMany({ userId }),
+    db.collection('gameInvitations').deleteMany({ email: user.email.toLowerCase() }),
+    db.collection('messages').updateMany(
+      { 'reactions.userId': userId },
+      { $pull: /** @type {any} */ ({ reactions: { userId } }), $set: { updatedAt: new Date() } }
+    ),
+    db.collection('messages').updateMany(
+      { [`poll.votes.${userId}`]: { $exists: true } },
+      { $unset: { [`poll.votes.${userId}`]: '' }, $set: { updatedAt: new Date() } }
+    ),
+    db.collection('messages').deleteMany({ userId }),
+    db.collection('chatImages').deleteMany({ userId }),
     db.collection('passwordResets').deleteMany({ userId })
   ]);
   await db.collection('users').deleteOne({ _id: user._id });
+  await db.collection('avatars').deleteMany({ userId });
   clearSessionCookie(cookies);
   return json({ success: true });
 }

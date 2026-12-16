@@ -15,7 +15,7 @@ export function init() {
 }
 
 /** Pages that need a signed-in user; others redirect to /login */
-const PROTECTED = ['/my-games', '/games', '/game/', '/session/', '/account'];
+const PROTECTED = ['/my-games', '/games', '/game/', '/session/', '/play/', '/account'];
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Security headers sent with every response (CSP is configured in svelte.config.js) */

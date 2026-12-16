@@ -1,3 +1,5 @@
+import { LOCALE } from './calendar.ts';
+
 /** Helpers for session dates. `session.date` is the play date (UTC midnight); older sessions only have `createdAt`. */
 
 type SessionLike = { date?: string | null; createdAt?: string; title?: string; notes?: any; isEnded?: boolean };
@@ -17,7 +19,7 @@ export function sortByDate<T extends SessionLike>(list: T[], dir: 'asc' | 'desc'
 export function formatSessionDate(s: SessionLike, short = false): string {
   const t = sessionTime(s);
   if (!t) return '';
-  return new Date(t).toLocaleDateString(undefined, {
+  return new Date(t).toLocaleDateString(LOCALE, {
     day: 'numeric',
     month: 'short',
     ...(short ? {} : { year: 'numeric' }),
@@ -30,7 +32,7 @@ export function sessionYear(s: SessionLike): number {
   return new Date(sessionTime(s)).getUTCFullYear();
 }
 
-/** Value for an <input type="date"> */
+/** Value for a date field: YYYY-MM-DD */
 export function toDateInput(value?: string | Date | null): string {
   if (!value) return '';
   const d = new Date(value);

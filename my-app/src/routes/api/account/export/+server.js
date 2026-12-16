@@ -19,7 +19,19 @@ export async function GET({ locals }) {
   for (const game of await db.collection('games').find({ ownerId: userId }).sort({ createdAt: 1 }).toArray()) {
     games.push(await exportGame(db, game, userId, { images: true }));
   }
-  const body = JSON.stringify({ exportedAt: new Date().toISOString(), format: 'dnd-session-manager/1', user, games }, null, 2);
+  const chatMessages = await db
+    .collection('messages')
+    .find({ userId, deleted: { $ne: true } }, { projection: { gameId: 1, topic: 1, text: 1, images: 1, 'poll.options': 1, createdAt: 1 } })
+    .sort({ _id: 1 })
+    .toArray();
+  const chatImages = (await db.collection('chatImages').find({ userId }).toArray())
+    .map((i) => ({ _id: i._id, messageId: i.messageId, type: i.type, data: Buffer.from(i.data.buffer).toString('base64') }));
+  const picture = await db.collection('avatars').findOne({ userId });
+  const profilePicture = picture && { type: picture.type, data: Buffer.from(picture.data.buffer).toString('base64') };
+  const pollAnswers = (await db.collection('messages').find({ [`poll.votes.${userId}`]: { $exists: true } }, { projection: { gameId: 1, poll: 1 } }).toArray())
+    .map((m) => ({ messageId: m._id, gameId: m.gameId, options: m.poll.options, answers: m.poll.votes[userId] }));
+  const playsIn = await db.collection('gameMembers').find({ userId }, { projection: { _id: 0, gameId: 1, joinedAt: 1 } }).toArray();
+  const body = JSON.stringify({ exportedAt: new Date().toISOString(), format: 'dnd-session-manager/1', user, profilePicture, games, playsIn, chatMessages, chatImages, pollAnswers }, null, 2);
   const date = new Date().toISOString().slice(0, 10);
   return new Response(body, {
     headers: {

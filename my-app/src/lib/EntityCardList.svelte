@@ -9,6 +9,7 @@
   export let onNotes = (entity: any) => {};
   export let onDelete = (entity: any) => {};
   export let onRemoveConnection = (type: string, entity: any, targetId: string) => {};
+  export let onOpenLinked: (type: EntityType, id: string) => void = () => {};
   export let itemMap: { [key: string]: any } = {};
   export let npcMap: { [key: string]: any } = {};
   export let sceneMap: { [key: string]: any } = {};
@@ -74,6 +75,7 @@
           {#if type === 'npc' && entity.status}
             <span class="badge">{entity.status}</span>
           {/if}
+          {#if type !== 'player' && entity.shared}<span class="badge" title="Players know about this">Shown</span>{/if}
         </div>
 
         {#if entity.description}
@@ -92,14 +94,14 @@
           {#if type === 'npc'}
             {#if entity.sceneId}
               <span class="chip" data-type="scene">
-                <span class="dot"></span><span class="chip-label">{sceneMap[entity.sceneId]?.name || 'Unknown scene'}</span>
+                <span class="dot"></span><button class="chip-label chip-link" on:click|stopPropagation={() => onOpenLinked('scene', entity.sceneId)}>{sceneMap[entity.sceneId]?.name || 'Unknown scene'}</button>
                 <button class="chip-remove" title="Remove from scene" aria-label="Remove from scene"
                   on:click|stopPropagation={() => onRemoveConnection('npc-scene', entity, entity.sceneId)}>×</button>
               </span>
             {/if}
             {#each entity.itemIds || [] as itemId}
               <span class="chip" data-type="item">
-                <span class="dot"></span><span class="chip-label">{itemMap[itemId]?.name || 'Unknown item'}</span>
+                <span class="dot"></span><button class="chip-label chip-link" on:click|stopPropagation={() => onOpenLinked('item', itemId)}>{itemMap[itemId]?.name || 'Unknown item'}</button>
                 <button class="chip-remove" title="Remove item" aria-label="Remove item"
                   on:click|stopPropagation={() => onRemoveConnection('item-npc', { _id: itemId }, entity._id)}>×</button>
               </span>
@@ -107,7 +109,7 @@
           {:else if type === 'player'}
             {#each entity.itemIds || [] as itemId}
               <span class="chip" data-type="item">
-                <span class="dot"></span><span class="chip-label">{itemMap[itemId]?.name || 'Unknown item'}</span>
+                <span class="dot"></span><button class="chip-label chip-link" on:click|stopPropagation={() => onOpenLinked('item', itemId)}>{itemMap[itemId]?.name || 'Unknown item'}</button>
                 <button class="chip-remove" title="Remove item" aria-label="Remove item"
                   on:click|stopPropagation={() => onRemoveConnection('item-player', { _id: itemId }, entity._id)}>×</button>
               </span>
@@ -115,14 +117,14 @@
           {:else if type === 'scene'}
             {#each Object.values(npcMap).filter((n) => n.sceneId === entity._id) as npc (npc._id)}
               <span class="chip" data-type="npc">
-                <span class="dot"></span><span class="chip-label">{npc.name}</span>
+                <span class="dot"></span><button class="chip-label chip-link" on:click|stopPropagation={() => onOpenLinked('npc', npc._id)}>{npc.name}</button>
                 <button class="chip-remove" title="Remove NPC from scene" aria-label="Remove NPC from scene"
                   on:click|stopPropagation={() => onRemoveConnection('npc-scene', npc, entity._id)}>×</button>
               </span>
             {/each}
             {#each Object.values(itemMap).filter((i) => i.sceneId === entity._id) as item (item._id)}
               <span class="chip" data-type="item">
-                <span class="dot"></span><span class="chip-label">{item.name}</span>
+                <span class="dot"></span><button class="chip-label chip-link" on:click|stopPropagation={() => onOpenLinked('item', item._id)}>{item.name}</button>
                 <button class="chip-remove" title="Remove item from scene" aria-label="Remove item from scene"
                   on:click|stopPropagation={() => onRemoveConnection('item-scene', item, entity._id)}>×</button>
               </span>
@@ -130,19 +132,19 @@
           {:else if type === 'item'}
             {#if entity.ownerPlayerId}
               <span class="chip" data-type="player">
-                <span class="dot"></span><span class="chip-label">{playerMap[entity.ownerPlayerId]?.name || 'Unknown player'}</span>
+                <span class="dot"></span><button class="chip-label chip-link" on:click|stopPropagation={() => onOpenLinked('player', entity.ownerPlayerId)}>{playerMap[entity.ownerPlayerId]?.name || 'Unknown player'}</button>
                 <button class="chip-remove" title="Remove from player" aria-label="Remove from player"
                   on:click|stopPropagation={() => onRemoveConnection('item-player', entity, entity.ownerPlayerId)}>×</button>
               </span>
             {:else if entity.ownerNpcId}
               <span class="chip" data-type="npc">
-                <span class="dot"></span><span class="chip-label">{npcMap[entity.ownerNpcId]?.name || 'Unknown NPC'}</span>
+                <span class="dot"></span><button class="chip-label chip-link" on:click|stopPropagation={() => onOpenLinked('npc', entity.ownerNpcId)}>{npcMap[entity.ownerNpcId]?.name || 'Unknown NPC'}</button>
                 <button class="chip-remove" title="Remove from NPC" aria-label="Remove from NPC"
                   on:click|stopPropagation={() => onRemoveConnection('item-npc', entity, entity.ownerNpcId)}>×</button>
               </span>
             {:else if entity.sceneId}
               <span class="chip" data-type="scene">
-                <span class="dot"></span><span class="chip-label">{sceneMap[entity.sceneId]?.name || 'Unknown scene'}</span>
+                <span class="dot"></span><button class="chip-label chip-link" on:click|stopPropagation={() => onOpenLinked('scene', entity.sceneId)}>{sceneMap[entity.sceneId]?.name || 'Unknown scene'}</button>
                 <button class="chip-remove" title="Remove from scene" aria-label="Remove from scene"
                   on:click|stopPropagation={() => onRemoveConnection('item-scene', entity, entity.sceneId)}>×</button>
               </span>

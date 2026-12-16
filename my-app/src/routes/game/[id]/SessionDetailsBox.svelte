@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import { api } from '$lib/api';
   import Modal from '$lib/Modal.svelte';
+  import DateField from '$lib/DateField.svelte';
   import { toDateInput } from '$lib/sessions';
 
   export let session: any;
@@ -10,12 +11,17 @@
   export let onChanged: () => void;
   /** Open a linked scene's battle map */
   export let onOpenScene: (scene: any) => void = () => {};
+  /** Show a linked entry on top of this session */
+  export let onOpenEntity: (type: any, id: string) => void = () => {};
   /** Open "Share with an AI" scoped to this session */
   export let onShare: (sessionId: string) => void = () => {};
 
+  // Fixed for the life of this dialog: the parent may already have moved on when the last save runs
+  const sessionId: string = session._id;
+  let deleted = false;
+
   async function share() {
-    // Read the id first: closing clears `session` in the parent
-    const id = session._id;
+    const id = sessionId;
     await save();
     onClose();
     onShare(id);
@@ -89,7 +95,7 @@
     const { title, date, isEnded, ...notes } = draft;
     inFlight = (async () => {
       try {
-        const res = await api(`/api/sessions/${session._id}`, {
+        const res = await api(`/api/sessions/${sessionId}`, {
           method: 'PATCH',
           body: JSON.stringify({ title, date: date || null, isEnded, notes })
         });
@@ -112,7 +118,11 @@
     if (saveState === 'error' && !confirm('Your latest changes could not be saved. Close anyway?')) return;
     onClose();
   }
-  onDestroy(() => clearTimeout(timer));
+  // Also covers being replaced by another session or a map within the save delay
+  onDestroy(() => {
+    clearTimeout(timer);
+    if (!deleted && saveState !== 'error' && JSON.stringify(draft) !== lastSaved) save();
+  });
 
   function toggleEnded() {
     draft.isEnded = !draft.isEnded;
@@ -154,6 +164,7 @@
       errorMsg = 'Failed to delete session.';
       return;
     }
+    deleted = true;
     onClose();
     onChanged();
   }
@@ -207,10 +218,7 @@
           </label>
         </div>
         <div class="facts card">
-          <label class="field">
-            <span class="field-label">{draft.isEnded ? 'Played on' : 'Planned for'}</span>
-            <input class="input" type="date" bind:value={draft.date} on:change={changed} />
-          </label>
+          <DateField label={draft.isEnded ? 'Played on' : 'Planned for'} bind:value={draft.date} onChange={changed} />
           <label class="field">
             <span class="field-label">XP awarded</span>
             <input class="input" type="number" min="0" step="10" bind:value={draft.xp} on:input={changed} />
@@ -232,11 +240,14 @@
             <div class="chips">
               {#each session[key] || [] as entity}
                 {#if type === 'scene' && entity.name}
-                  <button class="chip chip-btn" title="Open the battle map" on:click={() => openScene(entity)}>
-                    <span class="dot"></span>{entity.name}<span class="open">Map →</span>
-                  </button>
+                  <span class="chip">
+                    <span class="dot"></span><button class="chip-label chip-link" on:click={() => onOpenEntity(type, entity._id)}>{entity.name}</button>
+                    <button class="chip-link open" title="Open the battle map" on:click={() => openScene(entity)}>Map →</button>
+                  </span>
+                {:else if entity.name}
+                  <span class="chip"><span class="dot"></span><button class="chip-label chip-link" on:click={() => onOpenEntity(type, entity._id)}>{entity.name}</button></span>
                 {:else}
-                  <span class="chip"><span class="dot"></span>{entity.name || 'Deleted'}</span>
+                  <span class="chip"><span class="dot"></span>Deleted</span>
                 {/if}
               {:else}
                 <span class="faint small">None</span>
@@ -323,9 +334,7 @@
     gap: var(--sp-5);
   }
   .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-  .chip-btn { cursor: pointer; }
-  .chip-btn:hover { border-color: var(--type-color); }
-  .chip-btn .open { color: var(--type-color); font-weight: 650; }
+  .chip .open { color: var(--type-color); font-weight: 650; }
 
   .add-note { display: flex; gap: var(--sp-3); }
   .notes {

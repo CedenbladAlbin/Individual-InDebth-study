@@ -18,6 +18,8 @@
   export let groupFilter = '';
 
   export let onOpen: (e: any) => void;
+  /** Open something an entry is linked to */
+  export let onOpenLinked: (type: EntityType, id: string) => void = () => {};
   export let onOpenMap: (e: any) => void = () => {};
   export let onNotes: (e: any) => void;
   export let onDelete: (e: any) => void;
@@ -25,6 +27,7 @@
   export let onLink: (e: any) => void;
   export let onRemoveConnection: (type: string, entity: any, targetId: string) => void;
   export let onSetGroup: (ids: string[], group: string) => Promise<void>;
+  export let onBulkShare: (ids: string[], shared: boolean) => void = () => {};
   export let onBulkLink: (ids: string[]) => void = () => {};
   export let onBulkDelete: (ids: string[]) => Promise<void>;
 
@@ -146,23 +149,23 @@
     itemMap: Record<string, any>,
     sceneMap: Record<string, any>,
     playerMap: Record<string, any>
-  ): { type: string; text: string }[] {
+  ): { type: EntityType; text: string; id?: string }[] {
     if (type === 'npc') return [
-      ...(e.sceneId ? [{ type: 'scene', text: sceneMap[e.sceneId]?.name ?? 'Unknown scene' }] : []),
-      ...((e.itemIds?.length ?? 0) ? [{ type: 'item', text: `${e.itemIds.length} item${e.itemIds.length === 1 ? '' : 's'}` }] : [])
+      ...(e.sceneId ? [{ type: 'scene' as const, text: sceneMap[e.sceneId]?.name ?? 'Unknown scene', id: sceneMap[e.sceneId]?._id }] : []),
+      ...((e.itemIds?.length ?? 0) ? [{ type: 'item' as const, text: `${e.itemIds.length} item${e.itemIds.length === 1 ? '' : 's'}` }] : [])
     ];
     if (type === 'player') return (e.itemIds?.length ?? 0) ? [{ type: 'item', text: `${e.itemIds.length} item${e.itemIds.length === 1 ? '' : 's'}` }] : [];
     if (type === 'item') {
-      if (e.ownerPlayerId) return [{ type: 'player', text: playerMap[e.ownerPlayerId]?.name ?? 'Unknown' }];
-      if (e.ownerNpcId) return [{ type: 'npc', text: npcMap[e.ownerNpcId]?.name ?? 'Unknown' }];
-      if (e.sceneId) return [{ type: 'scene', text: sceneMap[e.sceneId]?.name ?? 'Unknown' }];
+      if (e.ownerPlayerId) return [{ type: 'player', text: playerMap[e.ownerPlayerId]?.name ?? 'Unknown', id: playerMap[e.ownerPlayerId]?._id }];
+      if (e.ownerNpcId) return [{ type: 'npc', text: npcMap[e.ownerNpcId]?.name ?? 'Unknown', id: npcMap[e.ownerNpcId]?._id }];
+      if (e.sceneId) return [{ type: 'scene', text: sceneMap[e.sceneId]?.name ?? 'Unknown', id: sceneMap[e.sceneId]?._id }];
       return [];
     }
     const npcCount = Object.values(npcMap).filter((n) => n.sceneId === e._id).length;
     const itemCount = Object.values(itemMap).filter((i) => i.sceneId === e._id).length;
     return [
-      ...(npcCount ? [{ type: 'npc', text: `${npcCount} NPC${npcCount === 1 ? '' : 's'}` }] : []),
-      ...(itemCount ? [{ type: 'item', text: `${itemCount} item${itemCount === 1 ? '' : 's'}` }] : [])
+      ...(npcCount ? [{ type: 'npc' as const, text: `${npcCount} NPC${npcCount === 1 ? '' : 's'}` }] : []),
+      ...(itemCount ? [{ type: 'item' as const, text: `${itemCount} item${itemCount === 1 ? '' : 's'}` }] : [])
     ];
   }
 </script>
@@ -216,6 +219,8 @@
         {:else if type === 'item'}
           <button class="btn btn-outline btn-sm" on:click={() => onBulkLink([...selected])}>Give / place…</button>
         {/if}
+        <button class="btn btn-outline btn-sm" title="Players can see the name and mention it in the chat" on:click={() => onBulkShare([...selected], true)}>Show to players</button>
+        <button class="btn btn-outline btn-sm" on:click={() => onBulkShare([...selected], false)}>Hide from players</button>
         <button class="btn btn-danger btn-sm" disabled={busy} on:click={deleteSelected}>Delete</button>
         <button class="btn btn-ghost btn-sm clear" on:click={() => (selected = new Set())}>Clear</button>
       </div>
@@ -253,6 +258,7 @@
               onNotes={onNotes}
               onDelete={onDelete}
               {onRemoveConnection}
+              {onOpenLinked}
               {itemMap}
               {npcMap}
               {sceneMap}
@@ -282,12 +288,13 @@
                   <span role="cell"><input type="checkbox" aria-label={`Select ${e.name}`} checked={selected.has(e._id)} on:change={() => toggleSelect(e._id)} /></span>
                   <span role="cell" class="name-cell">
                     <button class="name" on:click={() => onOpen(e)}><span class="dot"></span>{e.name}</button>
+                    {#if type !== 'player' && e.shared}<span class="badge" title="Players know about this">Shown</span>{/if}
                   </span>
                   <span role="cell" class="col-group">{#if groupOf(e)}<span class="badge">{groupOf(e)}</span>{/if}</span>
                   <span role="cell" class="col-detail faint small">{detail(e)}</span>
                   <span role="cell" class="col-links">
                     {#each links(e, npcMap, itemMap, sceneMap, playerMap) as l}
-                      <span class="chip" data-type={l.type}><span class="dot"></span><span class="chip-label">{l.text}</span></span>
+                      <span class="chip" data-type={l.type}><span class="dot"></span>{#if l.id}<button class="chip-label chip-link" on:click={() => l.id && onOpenLinked(l.type, l.id)}>{l.text}</button>{:else}<span class="chip-label">{l.text}</span>{/if}</span>
                     {/each}
                   </span>
                   <span role="cell" class="actions">

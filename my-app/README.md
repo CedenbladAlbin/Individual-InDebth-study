@@ -1,7 +1,7 @@
 # DnD Session Manager
 
 A campaign manager for Dungeon Masters: campaigns, sessions, scenes with battle maps, NPCs, players, items, notes,
-and a "Share with AI" / "Import from AI" bridge to any AI chat. SvelteKit 2 + MongoDB, built with `adapter-node`.
+a player chat (rooms, images, reactions, date polls, spoiler-safe mentions) that players join with an invite link, and a "Share with AI" / "Import from AI" bridge to any AI chat. SvelteKit 2 + MongoDB, built with `adapter-node`.
 
 ## Develop
 

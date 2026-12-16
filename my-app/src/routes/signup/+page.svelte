@@ -1,5 +1,11 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { page } from '$app/stores';
+  import { safeNext } from '$lib/nextPath';
+
+  /** Where to go afterwards, e.g. back to an invite */
+  $: next = safeNext($page.url);
+  $: joining = !!next?.startsWith('/join/');
 
   let name = '';
   let email = '';
@@ -17,8 +23,8 @@
         body: JSON.stringify({ email, password, name })
       });
       if (res.ok) {
-        // The server signed the new user in; go straight to their games
-        await goto('/my-games', { invalidateAll: true });
+        // The server signed the new user in; go straight to their games or invite
+        await goto(next ?? '/my-games', { invalidateAll: true });
         return;
       }
       const data = await res.json().catch(() => ({}));
@@ -38,7 +44,7 @@
   <div class="auth-card card">
     <div class="auth-head">
       <h1>Create your account</h1>
-      <p class="muted">Start organising your first campaign.</p>
+      <p class="muted">{joining ? 'Then you can join the campaign.' : 'Start organising your first campaign.'}</p>
     </div>
 
     {#if error}<div class="alert alert-error" role="alert">{error}</div>{/if}
@@ -63,7 +69,7 @@
       <p class="hint terms">By creating an account you agree to how we handle your data, described in the <a href="/privacy">privacy policy</a>.</p>
     </form>
 
-    <p class="auth-switch muted">Already have an account? <a href="/login">Sign in</a></p>
+    <p class="auth-switch muted">Already have an account? <a href={next ? `/login?next=${encodeURIComponent(next)}` : '/login'}>Sign in</a></p>
   </div>
 </main>
 

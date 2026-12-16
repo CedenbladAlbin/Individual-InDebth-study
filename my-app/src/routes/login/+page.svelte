@@ -1,13 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { page } from '$app/stores';
+  import { safeNext } from '$lib/nextPath';
 
   let email = '';
   let password = '';
   let error = '';
   let info = '';
   let loading = false;
-  let next = '/my-games';
+
+  // Only same-site paths, so a link can't send people to another website after signing in
+  $: next = safeNext($page.url);
 
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
@@ -15,9 +19,6 @@
     if (params.has('registered')) info = 'Account created. Sign in to continue.';
     if (params.has('reset')) info = 'Your password has been changed. Sign in with the new one.';
     if (params.get('email')) email = params.get('email') ?? '';
-    // Only same-site paths, so a link can't send people to another website after signing in
-    const n = params.get('next');
-    if (n && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\')) next = n;
   });
 
   async function login() {
@@ -32,7 +33,7 @@
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         // The server set the session cookie; reload layout data so the menu shows the user
-        await goto(next, { invalidateAll: true });
+        await goto(next ?? '/my-games', { invalidateAll: true });
         return;
       }
       error = data.error || data.message || 'Sign in failed.';
@@ -72,7 +73,7 @@
     </form>
 
     <p class="auth-switch muted"><a href="/forgot-password">Forgot your password?</a></p>
-    <p class="auth-switch muted">No account yet? <a href="/signup">Create one</a></p>
+    <p class="auth-switch muted">No account yet? <a href={next ? `/signup?next=${encodeURIComponent(next)}` : '/signup'}>Create one</a></p>
   </div>
 </main>
 

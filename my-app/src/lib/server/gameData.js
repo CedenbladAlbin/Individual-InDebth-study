@@ -8,7 +8,7 @@ const CONTENT = ['scenes', 'npcs', 'players', 'items'];
  * @param {import('mongodb').Db} db
  * @param {import('mongodb').Document} game
  * @param {string} userId
- * @param {{ images?: boolean }} [opts] include scene map images (base64) – for a full data export
+ * @param {{ images?: boolean }} [opts] include the cover and scene map images (base64) – for a full data export
  */
 export async function exportGame(db, game, userId, opts = {}) {
   const gameId = String(game._id);
@@ -26,7 +26,11 @@ export async function exportGame(db, game, userId, opts = {}) {
     .collection('notes')
     .find({ userId, entityId: { $in: ids } }, { projection: { type: 1, entityId: 1, title: 1, text: 1, createdAt: 1 } })
     .toArray();
-  return { game, scenes, npcs, players, items, sessions, notes, maps };
+  const cover = opts.images ? await db.collection('gameCovers').findOne({ gameId }) : null;
+  return {
+    game, scenes, npcs, players, items, sessions, notes, maps,
+    ...(cover ? { cover: { type: cover.type, data: Buffer.from(cover.data.buffer).toString('base64') } } : {})
+  };
 }
 
 /**
@@ -45,6 +49,13 @@ export async function deleteGame(db, game, userId) {
     ...CONTENT.map((c) => db.collection(c).deleteMany({ gameId })),
     db.collection('sessions').deleteMany({ gameId }),
     db.collection('sceneMaps').deleteMany({ gameId }),
+    db.collection('gameCovers').deleteMany({ gameId }),
+    db.collection('gameMembers').deleteMany({ gameId }),
+    db.collection('gameInvitations').deleteMany({ gameId }),
+    db.collection('messages').deleteMany({ gameId }),
+    db.collection('chatReads').deleteMany({ gameId }),
+    db.collection('chatRooms').deleteMany({ gameId }),
+    db.collection('chatImages').deleteMany({ gameId }),
     db.collection('notes').deleteMany({ userId, entityId: { $in: ids } })
   ]);
   await db.collection('games').deleteOne({ _id: game._id });

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { lockScroll } from '$lib/scrollLock';
 
   export let title: string;
   export let onClose: () => void;
@@ -10,11 +11,10 @@
 
   onMount(() => {
     const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     dialog?.focus();
     return () => {
-      document.body.style.overflow = overflow;
+      unlock();
       previous?.focus?.();
     };
   });

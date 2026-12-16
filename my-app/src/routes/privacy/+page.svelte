@@ -18,8 +18,16 @@
 
   <h2>What we store</h2>
   <ul>
-    <li><strong>Account:</strong> your email address, display name and a hashed version of your password (bcrypt; we can't read it).</li>
-    <li><strong>Your content:</strong> the campaigns, sessions, scenes, maps, NPCs, players, items and notes you create.</li>
+    <li><strong>Account:</strong> your email address, display name, profile picture if you add one, and a hashed version of your password (bcrypt; we can't read it).</li>
+    <li><strong>Your content:</strong> the campaigns, sessions, scenes, maps, NPCs, players, items, notes and pictures you add. Players in a campaign can see its name and cover picture.</li>
+    <li>
+      <strong>Campaign chat:</strong> the messages, images, reactions and poll answers you send. The DM and the other players in that campaign can see
+      them and see your display name and profile picture, but not your email address.
+    </li>
+    <li>
+      <strong>Invitations:</strong> when a DM invites someone, the email address they enter, until the invitation is answered or
+      for at most 30 days.
+    </li>
     <li><strong>Password resets:</strong> a hashed one-time code that expires after one hour.</li>
     <li><strong>Server logs:</strong> technical errors and, briefly, IP addresses used to limit repeated sign-in attempts. [Say how long your host keeps logs.]</li>
   </ul>
@@ -47,7 +55,7 @@
   <ul>
     <li>[Hosting provider, region]: runs the website.</li>
     <li>MongoDB Atlas, [region]: stores the database.</li>
-    <li>[Email provider, e.g. Resend]: sends password-reset emails.</li>
+    <li>[Email provider, e.g. Resend]: sends password-reset and invitation emails.</li>
   </ul>
 
   <h2>How long we keep it</h2>

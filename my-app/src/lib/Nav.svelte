@@ -2,16 +2,21 @@
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/stores';
   import { signOut } from '$lib/api';
+  import { nextSessions, refreshNextSessions, now } from '$lib/nextSessions';
+  import { timeLeft, sessionLabel } from '$lib/countdown';
   import favicon from '$lib/assets/favicon.svg';
 
   let menuOpen = false;
-  afterNavigate(() => { menuOpen = false; });
+  afterNavigate(() => {
+    menuOpen = false;
+    if (user) refreshNextSessions();
+  });
 
   // Comes from the session cookie via +layout.server.js
   $: user = $page.data.user;
   $: signedIn = !!user;
   $: path = $page.url.pathname;
-  $: inGames = path.startsWith('/my-games') || path.startsWith('/game/') || path.startsWith('/session/');
+  $: inGames = path.startsWith('/my-games') || path.startsWith('/game/') || path.startsWith('/session/') || path.startsWith('/play/');
 </script>
 
 <header class="topbar">
@@ -20,6 +25,15 @@
       <img src={favicon} alt="" width="26" height="26" />
       <span>DnD Session Manager</span>
     </a>
+
+    {#if signedIn && $nextSessions.length}
+      {@const next = $nextSessions[0]}
+      <a class="countdown" href={next.isDm ? `/game/${next.gameId}/chat` : `/play/${next.gameId}`} title={`Next session: ${next.name}, ${sessionLabel(next.at)}`} aria-label={`Next session in ${next.name}: ${sessionLabel(next.at)}`}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 4.8V8l2.2 1.6" /></svg>
+        <span class="game">{next.name}</span>
+        <strong>{timeLeft(next.at, $now)}</strong>
+      </a>
+    {/if}
 
     <button
       class="btn btn-ghost btn-icon menu-toggle"
@@ -79,6 +93,24 @@
     letter-spacing: -0.01em;
     text-decoration: none;
   }
+  .countdown {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    min-height: var(--control-h-sm);
+    margin-left: auto;
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-pill);
+    color: var(--primary-text);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .countdown:hover { background: var(--surface-2); }
+  .countdown .game { max-width: 144px; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
   .nav {
     display: flex;
     align-items: center;
@@ -113,6 +145,10 @@
   @media (max-width: 610px) {
     .topbar-inner { padding: 0 var(--sp-4); }
     .menu-toggle { display: inline-flex; }
+    .countdown .game { display: none; }
+    .topbar-inner { gap: var(--sp-2); }
+    .topbar-inner:has(.countdown) .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .brand { min-width: 0; }
     .nav {
       position: absolute;
       top: 100%;

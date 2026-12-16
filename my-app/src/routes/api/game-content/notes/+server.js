@@ -1,13 +1,26 @@
 import { json, error } from '@sveltejs/kit';
 import { getDb } from '$lib/server/db.js';
-import { oid, requireUser, requireEntity, readJson, str } from '$lib/server/access.js';
+import { oid, requireUser, requireEntity, requireGame, readJson, str } from '$lib/server/access.js';
 
 /**
- * GET /api/game-content/notes?type=npc&entityId=...
+ * GET /api/game-content/notes?type=npc&entityId=...  notes on one entity
+ * GET /api/game-content/notes?gameId=...              every note in the game, for the quick search
  * @type {import('./$types').RequestHandler}
  */
 export async function GET({ url, locals }) {
   const userId = requireUser(locals);
+  const gameId = url.searchParams.get('gameId');
+  if (gameId) {
+    await requireGame(gameId, userId);
+    const db = await getDb();
+    const lists = await Promise.all(
+      ['scenes', 'npcs', 'players', 'items'].map((c) => db.collection(c).find({ gameId }, { projection: { _id: 1 } }).toArray())
+    );
+    const ids = lists.flat().map((e) => String(e._id));
+    return json(
+      await db.collection('notes').find({ userId, entityId: { $in: ids } }, { projection: { entityId: 1, title: 1, text: 1 } }).toArray()
+    );
+  }
   const type = url.searchParams.get('type');
   const entityId = url.searchParams.get('entityId');
   await requireEntity(type, entityId, userId);
